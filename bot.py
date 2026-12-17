@@ -98,11 +98,17 @@ def last_posted_at() -> datetime | None:
     return datetime.fromisoformat(start.replace("Z", "+00:00"))
 
 
+UNSURE = "要確認"  # 著者がこの語を含む行は、確認が済むまで投稿しない
+
+
 def pick_next() -> dict | None:
-    ok = {"property": P_OK, "checkbox": {"equals": True}}
+    ok = {"and": [
+        {"property": P_OK, "checkbox": {"equals": True}},
+        {"property": P_AUTHOR, "rich_text": {"does_not_contain": UNSURE}},
+    ]}
     # 1) 未投稿のものを古い順に
     rows = notion_query(
-        {"and": [ok, {"property": P_POSTED_AT, "date": {"is_empty": True}}]},
+        {"and": ok["and"] + [{"property": P_POSTED_AT, "date": {"is_empty": True}}]},
         [{"timestamp": "created_time", "direction": "ascending"}])
     if rows:
         return rows[0]
@@ -250,7 +256,20 @@ def post_to_x(text: str, media_id: str | None = None) -> str:
     body: dict = {"text": text}
     if media_id:
         body["media"] = {"media_ids": [media_id]}
-    res = http_json("POST", X_POST_URL, headers, body)
+    data = json.dumps(body).encode()
+    req = urllib.request.Request(X_POST_URL, data=data, method="POST", headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            res = json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")
+        if e.code == 402:
+            # X API は従量課金。クレジットが尽きると 402 credits-depleted が返る
+            sys.exit("Xへの投稿に失敗しました: X APIのクレジットが尽きています（402 Payment Required）。\n"
+                     "https://console.x.com でクレジットを追加するか、自動チャージを設定してください。\n"
+                     "Notionの投稿キューは更新していないので、チャージ後の次の起動で同じ引用が投稿されます。\n"
+                     f"X の応答: {detail}")
+        sys.exit(f"POST {X_POST_URL} が失敗しました: {e.code} {detail}")
     return res["data"]["id"]
 
 
@@ -277,6 +296,9 @@ def main() -> None:
 
     props = row["properties"]
     quote, title, author = plain(props[P_QUOTE]), plain(props[P_TITLE]), plain(props[P_AUTHOR])
+    if UNSURE in author:
+        sys.exit(f"著者が「{author}」のため投稿しません。投稿キューで著者を直してください。")
+    title = title.replace(f"（{UNSURE}）", "").replace(UNSURE, "").strip()
     paper = props.get(P_PAPER, {}).get("checkbox", False)
     link = amazon_link(title, author, paper, plain(props.get(P_ISBN, {})))
     text = build_text(quote, author, link)
