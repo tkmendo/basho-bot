@@ -2,7 +2,10 @@ name: post
 
 on:
   schedule:
-    - cron: "*/10 * * * *"   # 10分ごとに起動し、前回から37分以上たっていれば投稿
+    # 投稿枠（日本時間 0時から2時間おき = UTC 1時から2時間おき）の 5分、25分、45分に起動。
+    # GitHub の定期実行は間引かれることがあるので、外部スケジューラ（cron-job.org など）からの
+    # workflow_dispatch と併用する。同じ枠で2回投稿しないよう bot.py が確認する。
+    - cron: "5,25,45 1-23/2 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -46,7 +49,7 @@ jobs:
           X_ACCESS_TOKEN: ${{ secrets.X_ACCESS_TOKEN }}
           X_ACCESS_TOKEN_SECRET: ${{ secrets.X_ACCESS_TOKEN_SECRET }}
           AMAZON_TAG: ${{ secrets.AMAZON_TAG }}
-          INTERVAL_MINUTES: ${{ vars.INTERVAL_MINUTES || '37' }}
+          SLOTS_JST: ${{ vars.SLOTS_JST || '0,2,4,6,8,10,12,14,16,18,20,22' }}
           TARGET_PAGE: ${{ github.event_name == 'workflow_dispatch' && inputs.target_page || '' }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '0' }}
           FORCE: ${{ github.event_name == 'workflow_dispatch' && inputs.force && '1' || '0' }}
