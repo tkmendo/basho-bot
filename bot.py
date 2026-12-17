@@ -9,7 +9,8 @@
 任意:
   DRY_RUN=1          投稿せずに投稿文を表示するだけ
   FORCE=1            間隔チェックを無視して投稿する
-  INTERVAL_MINUTES   投稿間隔（分、既定 37）
+  SLOTS_JST          投稿する時刻（日本時間の時、カンマ区切り、既定 7,10,13,16,19,22）。
+                     各時刻のあと最初の起動で1件だけ投稿し、同じ枠ではもう投稿しない。
   TARGET_PAGE        投稿キューの特定の行（URLかID）を投稿する
 """
 
@@ -273,19 +274,37 @@ def post_to_x(text: str, media_id: str | None = None) -> str:
     return res["data"]["id"]
 
 
+# ---------------- 投稿枠 ----------------
+
+JST = timezone(timedelta(hours=9))
+DEFAULT_SLOTS = "7,10,13,16,19,22"
+
+
+def current_slot_start(now: datetime, slots: str) -> datetime:
+    """now の直前の投稿枠（日本時間の時刻）の開始時刻を返す。"""
+    hours = sorted({int(h) for h in slots.split(",") if h.strip()})
+    if not hours or any(not 0 <= h <= 23 for h in hours):
+        sys.exit(f"SLOTS_JST が正しくありません: {slots}")
+    local = now.astimezone(JST)
+    today = local.replace(minute=0, second=0, microsecond=0)
+    past = [today.replace(hour=h) for h in hours if h <= local.hour]
+    if past:
+        return past[-1]
+    return (today - timedelta(days=1)).replace(hour=hours[-1])
+
+
 # ---------------- main ----------------
 
 def main() -> None:
     dry_run = os.environ.get("DRY_RUN") == "1"
     force = os.environ.get("FORCE") == "1"
-    interval = timedelta(minutes=int(os.environ.get("INTERVAL_MINUTES", "37")))
     now = datetime.now(timezone.utc)
 
     if not force:
+        start = current_slot_start(now, os.environ.get("SLOTS_JST", DEFAULT_SLOTS))
         last = last_posted_at()
-        if last and now - last < interval:
-            wait = interval - (now - last)
-            print(f"前回の投稿から{interval}たっていません（あと約{int(wait.total_seconds() // 60)}分）。")
+        if last and last >= start:
+            print(f"{start.astimezone(JST):%m/%d %H:%M}（日本時間）の枠はもう投稿済みです。")
             return
 
     target = os.environ.get("TARGET_PAGE", "").strip()
