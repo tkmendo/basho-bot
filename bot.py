@@ -98,11 +98,17 @@ def last_posted_at() -> datetime | None:
     return datetime.fromisoformat(start.replace("Z", "+00:00"))
 
 
+UNSURE = "要確認"  # 著者がこの語を含む行は、確認が済むまで投稿しない
+
+
 def pick_next() -> dict | None:
-    ok = {"property": P_OK, "checkbox": {"equals": True}}
+    ok = {"and": [
+        {"property": P_OK, "checkbox": {"equals": True}},
+        {"property": P_AUTHOR, "rich_text": {"does_not_contain": UNSURE}},
+    ]}
     # 1) 未投稿のものを古い順に
     rows = notion_query(
-        {"and": [ok, {"property": P_POSTED_AT, "date": {"is_empty": True}}]},
+        {"and": ok["and"] + [{"property": P_POSTED_AT, "date": {"is_empty": True}}]},
         [{"timestamp": "created_time", "direction": "ascending"}])
     if rows:
         return rows[0]
@@ -290,6 +296,9 @@ def main() -> None:
 
     props = row["properties"]
     quote, title, author = plain(props[P_QUOTE]), plain(props[P_TITLE]), plain(props[P_AUTHOR])
+    if UNSURE in author:
+        sys.exit(f"著者が「{author}」のため投稿しません。投稿キューで著者を直してください。")
+    title = title.replace(f"（{UNSURE}）", "").replace(UNSURE, "").strip()
     paper = props.get(P_PAPER, {}).get("checkbox", False)
     link = amazon_link(title, author, paper, plain(props.get(P_ISBN, {})))
     text = build_text(quote, author, link)
