@@ -22,7 +22,7 @@ Notionの抜書から選んだ引用を、1日6回（日本時間 7、10、13、
 Settings → Secrets and variables → Actions → Variables タブで、`BOT_ENABLED` を `true` にすると定期投稿が始まります。`false` にするか削除すると止まります。
 
 ## 投稿枠
-Variables タブで `SLOTS_JST`（日本時間の時、カンマ区切り。例 `7,10,13,16,19,22`）を設定すると変えられます。変えたときは post.yml の cron と外部スケジューラの時刻も合わせてください。
+Variables タブで `SLOTS_JST`（日本時間の時、カンマ区切り。例 `0,2,4,6,8,10,12,14,16,18,20,22`）を設定すると変えられます。変えたときは post.yml の cron と外部スケジューラの時刻も合わせてください。
 
 ## 外部スケジューラの設定（cron-job.org の例）
 1. GitHub で fine-grained personal access token を作る。対象リポジトリは basho-bot だけ、権限は Actions の Read and write だけ。

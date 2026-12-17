@@ -9,7 +9,7 @@
 任意:
   DRY_RUN=1          投稿せずに投稿文を表示するだけ
   FORCE=1            間隔チェックを無視して投稿する
-  SLOTS_JST          投稿する時刻（日本時間の時、カンマ区切り、既定 7,10,13,16,19,22）。
+  SLOTS_JST          投稿する時刻（日本時間の時、カンマ区切り、既定 0,2,4,6,8,10,12,14,16,18,20,22）。
                      各時刻のあと最初の起動で1件だけ投稿し、同じ枠ではもう投稿しない。
   TARGET_PAGE        投稿キューの特定の行（URLかID）を投稿する
 """
@@ -277,7 +277,7 @@ def post_to_x(text: str, media_id: str | None = None) -> str:
 # ---------------- 投稿枠 ----------------
 
 JST = timezone(timedelta(hours=9))
-DEFAULT_SLOTS = "7,10,13,16,19,22"
+DEFAULT_SLOTS = "0,2,4,6,8,10,12,14,16,18,20,22"
 
 
 def current_slot_start(now: datetime, slots: str) -> datetime:
