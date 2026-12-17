@@ -34,3 +34,6 @@ ISBNが空なら、Kindleストアの検索結果です。Kindle版がない本�
 
 ## 手動実行
 Actions → post → Run workflow。`dry_run` にチェックすると、投稿せずに投稿文だけを確認できます。
+
+## 投稿が失敗するとき
+Actions のログに `402 Payment Required`（credits depleted）と出ていたら、X APIのクレジットが尽きています。コードの問題ではありません。https://console.x.com でクレジットを追加するか、自動チャージを設定してください。投稿キューは更新されないので、チャージ後の次の起動で同じ引用から投稿が再開します。

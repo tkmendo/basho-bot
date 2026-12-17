@@ -250,7 +250,20 @@ def post_to_x(text: str, media_id: str | None = None) -> str:
     body: dict = {"text": text}
     if media_id:
         body["media"] = {"media_ids": [media_id]}
-    res = http_json("POST", X_POST_URL, headers, body)
+    data = json.dumps(body).encode()
+    req = urllib.request.Request(X_POST_URL, data=data, method="POST", headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            res = json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")
+        if e.code == 402:
+            # X API は従量課金。クレジットが尽きると 402 credits-depleted が返る
+            sys.exit("Xへの投稿に失敗しました: X APIのクレジットが尽きています（402 Payment Required）。\n"
+                     "https://console.x.com でクレジットを追加するか、自動チャージを設定してください。\n"
+                     "Notionの投稿キューは更新していないので、チャージ後の次の起動で同じ引用が投稿されます。\n"
+                     f"X の応答: {detail}")
+        sys.exit(f"POST {X_POST_URL} が失敗しました: {e.code} {detail}")
     return res["data"]["id"]
 
 
