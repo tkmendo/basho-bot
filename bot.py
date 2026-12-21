@@ -23,6 +23,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import sys
 import time
@@ -48,6 +49,7 @@ P_POSTED_AT = "投稿日時"
 P_POST_URL = "ポストURL"
 P_PHOTO = "写真"  # 1枚目の画像を投稿に添付
 P_ISBN = "ISBN"  # あれば商品ページ（書影カード）にリンク
+P_AMAZON_LINK = "Amazonリンク"  # あれば ISBN より優先（コミックのまとめ買いページなど）
 P_PAPER = "紙の本"  # チェックありなら紙の本、なしならKindleストアで検索
 
 
@@ -200,7 +202,33 @@ def isbn10(isbn: str) -> str | None:
     return None
 
 
-def amazon_link(title: str, author: str, paper: bool = False, isbn: str = "") -> str:
+AMAZON_HOSTS = {"www.amazon.co.jp", "amazon.co.jp"}
+
+
+def tagged_amazon_url(url: str) -> str | None:
+    """投稿キューに入れた Amazon の URL を、余計な追跡用の文字を外してタグ付きにする。
+    amazon.co.jp 以外の URL や読めない URL は None（使わない）。"""
+    try:
+        parts = urllib.parse.urlsplit(url.strip())
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or parts.hostname not in AMAZON_HOSTS:
+        return None
+    tag = urllib.parse.quote(env("AMAZON_TAG"))
+    m = re.search(r"/(?:dp|gp/product)/([A-Z0-9]{10})(?:[/?]|$)", parts.path)
+    if m:  # 商品ページやまとめ買いページは /dp/ASIN だけに整える
+        return f"https://www.amazon.co.jp/dp/{m.group(1)}?tag={tag}"
+    path = parts.path.split("/ref=")[0] or "/"
+    return f"https://www.amazon.co.jp{path}?tag={tag}"
+
+
+def amazon_link(title: str, author: str, paper: bool = False, isbn: str = "",
+                override: str = "") -> str:
+    if override:
+        url = tagged_amazon_url(override)
+        if url:
+            return url
+        print(f"「{P_AMAZON_LINK}」が amazon.co.jp の URL ではないため使いません: {override}")
     asin = isbn10(isbn) if isbn else None
     if asin:  # 商品ページ。Xで書影入りのカードが表示される
         return f"https://www.amazon.co.jp/dp/{asin}?tag={urllib.parse.quote(env('AMAZON_TAG'))}"
@@ -471,7 +499,9 @@ def row_parts(row: dict) -> tuple[list[str], str]:
         sys.exit(f"著者が「{author}」のため投稿しません。投稿キューで著者を直してください。")
     title = title.replace(f"（{UNSURE}）", "").replace(UNSURE, "").strip()
     paper = props.get(P_PAPER, {}).get("checkbox", False)
-    link = amazon_link(title, author, paper, plain(props.get(P_ISBN, {})))
+    override_prop = props.get(P_AMAZON_LINK, {})
+    override = override_prop.get("url") or plain(override_prop)
+    link = amazon_link(title, author, paper, plain(props.get(P_ISBN, {})), override or "")
     return build_posts(quote, author, link), link
 
 
